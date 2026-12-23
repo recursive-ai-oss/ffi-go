@@ -63,8 +63,9 @@ func Bytes(p uintptr, n int) []byte {
 // not be variadic at all, as variadic arguments travel differently there.
 //
 // A pointer to Go memory is passed as uintptr(unsafe.Pointer(p)) written in
-// the argument list; see the package documentation. Addresses of pinned or C
-// memory may also be forwarded from a slice, as args...
+// the argument list of a direct call; through a function value or a method value
+// (f := ffi.Call) that protects nothing. Addresses of pinned or C memory may
+// also be forwarded from a slice, as args... See the package documentation.
 //
 // The call runs on the thread's system stack while the goroutine counts as
 // being in a system call, so it may block. Call allocates its argument list;

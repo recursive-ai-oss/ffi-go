@@ -113,7 +113,7 @@ func CallD(fn uintptr, args []uintptr, doubles []float64) (r uintptr, d0, d1 flo
 // CallS is [Call] for a function that returns a structure larger than 16 bytes:
 // the address ret travels in x8 (AAPCS64 6.9) and the callee fills the memory
 // there. ret must be the address of memory of the size the callee writes, given
-// like a pointer argument of Call. The value CallS returns is whatever the
+// like a pointer argument of Call, in a direct call of CallS. The value CallS returns is whatever the
 // callee left in x0 and carries no meaning for such a function. CallS panics if
 // fn or ret is zero or there are more than [MaxArgs] args.
 //

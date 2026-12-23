@@ -27,8 +27,10 @@
 //
 // A pointer to Go memory is passed to [Call] as uintptr(unsafe.Pointer(p))
 // written in the call's argument list, which keeps what it points to on the
-// heap, and so in place, until the call returns. Addresses that travel any other
-// way, held in a variable or a slice first, get no such protection: the memory
+// heap, and so in place, until the call returns. The compiler does this only for
+// a direct call, ffi.Call(...): through a function value or a method value
+// (f := ffi.Call) it cannot see the rule, and a pointee on the stack may move.
+// Addresses that travel any other way, held in a variable or a slice first, get no such protection: the memory
 // must be pinned with a [runtime.Pinner] or not be Go memory. The same holds
 // for memory that holds Go pointers and for memory the callee keeps after it
 // returns.
