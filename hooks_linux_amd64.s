@@ -177,3 +177,105 @@ TEXT ffiThreadEntry<>(SB),NOSPLIT|NOFRAME,$0
 	POPQ BP
 	XORL AX, AX
 	RET
+
+// The set*id functions, the model being runtime/cgo linux_syscall.c.
+// C ABI: void fn(struct { uintptr *args; uintptr retval; } *x)
+// retval is what the C library returned, a C int, or errno if that was -1
+// (__errno_location gives the calling thread's).
+DATA syscall·cgo_libc_setegid+0(SB)/8, $ffiSetegid<>(SB)
+GLOBL syscall·cgo_libc_setegid(SB), NOPTR, $8
+DATA syscall·cgo_libc_seteuid+0(SB)/8, $ffiSeteuid<>(SB)
+GLOBL syscall·cgo_libc_seteuid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setgid+0(SB)/8, $ffiSetgid<>(SB)
+GLOBL syscall·cgo_libc_setgid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setgroups+0(SB)/8, $ffiSetgroups<>(SB)
+GLOBL syscall·cgo_libc_setgroups(SB), NOPTR, $8
+DATA syscall·cgo_libc_setregid+0(SB)/8, $ffiSetregid<>(SB)
+GLOBL syscall·cgo_libc_setregid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setresgid+0(SB)/8, $ffiSetresgid<>(SB)
+GLOBL syscall·cgo_libc_setresgid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setresuid+0(SB)/8, $ffiSetresuid<>(SB)
+GLOBL syscall·cgo_libc_setresuid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setreuid+0(SB)/8, $ffiSetreuid<>(SB)
+GLOBL syscall·cgo_libc_setreuid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setuid+0(SB)/8, $ffiSetuid<>(SB)
+GLOBL syscall·cgo_libc_setuid(SB), NOPTR, $8
+
+#define SETID1(thunk, fn) \
+	TEXT thunk<>(SB),NOSPLIT|NOFRAME,$0; \
+	PUSHQ BP; \
+	MOVQ SP, BP; \
+	PUSHQ BX; \
+	SUBQ $8, SP; \
+	MOVQ DI, BX; \
+	MOVQ 0(BX), AX; \
+	MOVQ 0(AX), DI; \
+	CALL fn(SB); \
+	CMPL AX, $-1; \
+	JNE done; \
+	CALL rffi_errno(SB); \
+	MOVL 0(AX), AX; \
+done: \
+	MOVLQSX AX, AX; \
+	MOVQ AX, 8(BX); \
+	ADDQ $8, SP; \
+	POPQ BX; \
+	POPQ BP; \
+	RET
+
+#define SETID2(thunk, fn) \
+	TEXT thunk<>(SB),NOSPLIT|NOFRAME,$0; \
+	PUSHQ BP; \
+	MOVQ SP, BP; \
+	PUSHQ BX; \
+	SUBQ $8, SP; \
+	MOVQ DI, BX; \
+	MOVQ 0(BX), AX; \
+	MOVQ 0(AX), DI; \
+	MOVQ 8(AX), SI; \
+	CALL fn(SB); \
+	CMPL AX, $-1; \
+	JNE done; \
+	CALL rffi_errno(SB); \
+	MOVL 0(AX), AX; \
+done: \
+	MOVLQSX AX, AX; \
+	MOVQ AX, 8(BX); \
+	ADDQ $8, SP; \
+	POPQ BX; \
+	POPQ BP; \
+	RET
+
+#define SETID3(thunk, fn) \
+	TEXT thunk<>(SB),NOSPLIT|NOFRAME,$0; \
+	PUSHQ BP; \
+	MOVQ SP, BP; \
+	PUSHQ BX; \
+	SUBQ $8, SP; \
+	MOVQ DI, BX; \
+	MOVQ 0(BX), AX; \
+	MOVQ 0(AX), DI; \
+	MOVQ 8(AX), SI; \
+	MOVQ 16(AX), DX; \
+	CALL fn(SB); \
+	CMPL AX, $-1; \
+	JNE done; \
+	CALL rffi_errno(SB); \
+	MOVL 0(AX), AX; \
+done: \
+	MOVLQSX AX, AX; \
+	MOVQ AX, 8(BX); \
+	ADDQ $8, SP; \
+	POPQ BX; \
+	POPQ BP; \
+	RET
+
+SETID1(ffiSetegid, rffi_setegid)
+SETID1(ffiSeteuid, rffi_seteuid)
+SETID1(ffiSetgid, rffi_setgid)
+SETID2(ffiSetgroups, rffi_setgroups)
+SETID2(ffiSetregid, rffi_setregid)
+SETID3(ffiSetresgid, rffi_setresgid)
+SETID3(ffiSetresuid, rffi_setresuid)
+SETID2(ffiSetreuid, rffi_setreuid)
+SETID1(ffiSetuid, rffi_setuid)

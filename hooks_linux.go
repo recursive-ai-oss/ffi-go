@@ -21,3 +21,19 @@ var ffiIsCgo = true
 
 //go:linkname ffiSetCrosscall2 runtime.set_crosscall2
 var ffiSetCrosscall2 = func() {}
+
+// syscall.Setuid, Setgid, Setgroups and their siblings must change every
+// thread, which under iscgo only the C library can do: runtime/cgo/linux.go
+// hands package syscall one C function for each, and hooks_linux_*.s does the
+// same with these.
+//
+//go:cgo_import_dynamic rffi_setegid setegid "libc.so.6"
+//go:cgo_import_dynamic rffi_seteuid seteuid "libc.so.6"
+//go:cgo_import_dynamic rffi_setgid setgid "libc.so.6"
+//go:cgo_import_dynamic rffi_setgroups setgroups "libc.so.6"
+//go:cgo_import_dynamic rffi_setregid setregid "libc.so.6"
+//go:cgo_import_dynamic rffi_setresgid setresgid "libc.so.6"
+//go:cgo_import_dynamic rffi_setresuid setresuid "libc.so.6"
+//go:cgo_import_dynamic rffi_setreuid setreuid "libc.so.6"
+//go:cgo_import_dynamic rffi_setuid setuid "libc.so.6"
+//go:cgo_import_dynamic rffi_errno __errno_location "libc.so.6"

@@ -187,3 +187,99 @@ TEXT ffiThreadEntry<>(SB),NOSPLIT|NOFRAME,$0
 	LDP.P 160(RSP), (R29, R30)
 	MOVD $0, R0
 	RET
+
+// The set*id functions, the model being runtime/cgo linux_syscall.c.
+// C ABI: void fn(struct { uintptr *args; uintptr retval; } *x)
+// retval is what the C library returned, a C int, or errno if that was -1
+// (__errno_location gives the calling thread's).
+DATA syscall·cgo_libc_setegid+0(SB)/8, $ffiSetegid<>(SB)
+GLOBL syscall·cgo_libc_setegid(SB), NOPTR, $8
+DATA syscall·cgo_libc_seteuid+0(SB)/8, $ffiSeteuid<>(SB)
+GLOBL syscall·cgo_libc_seteuid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setgid+0(SB)/8, $ffiSetgid<>(SB)
+GLOBL syscall·cgo_libc_setgid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setgroups+0(SB)/8, $ffiSetgroups<>(SB)
+GLOBL syscall·cgo_libc_setgroups(SB), NOPTR, $8
+DATA syscall·cgo_libc_setregid+0(SB)/8, $ffiSetregid<>(SB)
+GLOBL syscall·cgo_libc_setregid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setresgid+0(SB)/8, $ffiSetresgid<>(SB)
+GLOBL syscall·cgo_libc_setresgid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setresuid+0(SB)/8, $ffiSetresuid<>(SB)
+GLOBL syscall·cgo_libc_setresuid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setreuid+0(SB)/8, $ffiSetreuid<>(SB)
+GLOBL syscall·cgo_libc_setreuid(SB), NOPTR, $8
+DATA syscall·cgo_libc_setuid+0(SB)/8, $ffiSetuid<>(SB)
+GLOBL syscall·cgo_libc_setuid(SB), NOPTR, $8
+
+#define SETID1(thunk, fn) \
+	TEXT thunk<>(SB),NOSPLIT|NOFRAME,$0; \
+	STP.W (R29, R30), -32(RSP); \
+	MOVD RSP, R29; \
+	MOVD R19, 16(RSP); \
+	MOVD R0, R19; \
+	MOVD 0(R19), R9; \
+	MOVD 0(R9), R0; \
+	BL fn(SB); \
+	CMNW $1, R0; \
+	BNE done; \
+	BL rffi_errno(SB); \
+	MOVW (R0), R0; \
+done: \
+	SXTW R0, R0; \
+	MOVD R0, 8(R19); \
+	MOVD 16(RSP), R19; \
+	LDP.P 32(RSP), (R29, R30); \
+	RET
+
+#define SETID2(thunk, fn) \
+	TEXT thunk<>(SB),NOSPLIT|NOFRAME,$0; \
+	STP.W (R29, R30), -32(RSP); \
+	MOVD RSP, R29; \
+	MOVD R19, 16(RSP); \
+	MOVD R0, R19; \
+	MOVD 0(R19), R9; \
+	MOVD 0(R9), R0; \
+	MOVD 8(R9), R1; \
+	BL fn(SB); \
+	CMNW $1, R0; \
+	BNE done; \
+	BL rffi_errno(SB); \
+	MOVW (R0), R0; \
+done: \
+	SXTW R0, R0; \
+	MOVD R0, 8(R19); \
+	MOVD 16(RSP), R19; \
+	LDP.P 32(RSP), (R29, R30); \
+	RET
+
+#define SETID3(thunk, fn) \
+	TEXT thunk<>(SB),NOSPLIT|NOFRAME,$0; \
+	STP.W (R29, R30), -32(RSP); \
+	MOVD RSP, R29; \
+	MOVD R19, 16(RSP); \
+	MOVD R0, R19; \
+	MOVD 0(R19), R9; \
+	MOVD 0(R9), R0; \
+	MOVD 8(R9), R1; \
+	MOVD 16(R9), R2; \
+	BL fn(SB); \
+	CMNW $1, R0; \
+	BNE done; \
+	BL rffi_errno(SB); \
+	MOVW (R0), R0; \
+done: \
+	SXTW R0, R0; \
+	MOVD R0, 8(R19); \
+	MOVD 16(RSP), R19; \
+	LDP.P 32(RSP), (R29, R30); \
+	RET
+
+SETID1(ffiSetegid, rffi_setegid)
+SETID1(ffiSeteuid, rffi_seteuid)
+SETID1(ffiSetgid, rffi_setgid)
+SETID2(ffiSetgroups, rffi_setgroups)
+SETID2(ffiSetregid, rffi_setregid)
+SETID3(ffiSetresgid, rffi_setresgid)
+SETID3(ffiSetresuid, rffi_setresuid)
+SETID2(ffiSetreuid, rffi_setreuid)
+SETID1(ffiSetuid, rffi_setuid)
