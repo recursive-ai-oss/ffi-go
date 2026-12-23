@@ -65,14 +65,16 @@ func TestSetIDsReachEveryThread(t *testing.T) {
 		changeIdentity(t)
 		return
 	}
-	args := []string{os.Args[0], "-test.run=^TestSetIDsReachEveryThread$", "-test.v"}
+	args := []string{os.Args[0]}
 	if os.Geteuid() != 0 {
-		unshare := []string{"unshare", "--user", "--map-root-user", "--map-auto"}
-		if out, err := exec.Command(unshare[0], append(unshare[1:], "true")...).CombinedOutput(); err != nil {
-			t.Skipf("no user namespace with a range of IDs here: %v %s", err, out)
-		}
-		args = append(unshare, args...)
+		args = []string{"unshare", "--user", "--map-root-user", "--map-auto", os.Args[0]}
 	}
+	// Skip where there is no user namespace with a range of IDs, or where the
+	// system cannot start this binary by itself (run under an emulator).
+	if out, err := exec.Command(args[0], append(args[1:len(args):len(args)], "-test.run=^$")...).CombinedOutput(); err != nil {
+		t.Skipf("cannot run a child here: %v %.200s", err, out)
+	}
+	args = append(args, "-test.run=^TestSetIDsReachEveryThread$", "-test.v")
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = append(os.Environ(), "FFI_TEST_SETID_CHILD=1")
 	out, err := cmd.CombinedOutput()
