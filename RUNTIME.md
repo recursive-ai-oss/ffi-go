@@ -36,7 +36,7 @@ Paths are relative to `src/runtime`. "Matches" says whether our code does what t
 | F22 | `_cgo_init` is read by `rt0_go` before any initializer runs, and `iscgo` and the hook variables are read before `schedinit`; they must be static data. | `asm_amd64.s`: `rt0_go`; `proc.go`: `main` | same | Yes: assembly `DATA` and constant initializers |
 | F23 | Only symbols the runtime marks for external linknames can be named from Go code (`iscgo`, `set_crosscall2`, `cgocall`: "do not remove or change the type signature, go.dev/issue/67401"); the hook variables are reached from assembly. | `cgo.go`, `cgocall.go` | same | Yes |
 | F24 | The hook variables are declared `var _cgo_xxx unsafe.Pointer` in the runtime and defined with data by runtime/cgo; our assembly defines the same symbols. A program that also links runtime/cgo (the race detector, `os/user`, `net` with cgo) would have two definitions. | `cgo.go`, `env_posix.go`; `cgo/callbacks.go`, `cgo/iscgo.go` | same | Handled: with the `cgo` build tag the package imports `runtime/cgo` and defines nothing (`hooks_linux_cgo.go`); `TestLinksWithRuntimeCgo` builds such a program, and `-race` tests link |
-| F25 | A test binary with the race detector links runtime/cgo on linux/amd64 and needs `CGO_ENABLED=1`. | build behaviour; `go test -race` | 1.24-1.26 | Handled by F24; `TestThreadStartHook` also runs against runtime/cgo's own hook, which passes the same assertions |
+| F25 | A test binary with the race detector links runtime/cgo on linux/amd64 and needs `CGO_ENABLED=1`. | build behaviour; `go test -race` | 1.24-1.27 | Handled by F24; `TestThreadStartHook` also runs against runtime/cgo's own hook, which passes the same assertions |
 | F26 | Returning from `mstart` ends the thread (`mexit` for OS-allocated stacks); the C thread function then returns to the C library. | `proc.go`: `mstart0`, `mexit` | same | Yes (`TestThreadsExit`) |
 | F27 | `syscall.Setegid`, `Seteuid`, `Setgid`, `Setgroups`, `Setregid`, `Setresgid`, `Setresuid`, `Setreuid` and `Setuid` call `cgocaller(cgo_libc_xxx, args...)` when those variables are non-nil, and otherwise `AllThreadsSyscall`, which panics under `iscgo` ("doAllThreadsSyscall not supported with cgo enabled"). The C function gets `{args *uintptr; retval uintptr}` and stores the result, or `errno` when it is -1; the C library changes every thread. With the variables set, `AllThreadsSyscall` returns `ENOTSUP`, as documented for cgo programs. | `syscall/syscall_linux.go`: `Setuid` and the others, `AllThreadsSyscall`; `runtime/cgocall.go`: `syscall_cgocaller`; `runtime/os_linux.go`: `syscall_runtime_doAllThreadsSyscall`; `cgo/linux.go`, `cgo/linux_syscall.c` | same in 1.24, 1.25, 1.26 and 1.27 | Yes: all nine are defined in `hooks_linux_*.s` (`setid_linux_test.go`) |
 
@@ -50,7 +50,7 @@ What Go 1.27 changed around these rows, none of which needs a change here:
 
 ## macOS (darwin/arm64)
 
-On darwin the runtime already behaves as a C program's host: it is always linked against libSystem and starts every thread with `pthread_create`, so thread-local state of C code is valid on every thread and no hook is needed (the Linux section's F1-F14 and F18-F26 do not apply). What this package relies on instead is below. Sources are the Go distribution's own `src/runtime` and `src/syscall`, read for this contract only; releases checked: **go1.24.13, go1.25.8, go1.26.8**. `TestCall`, `TestManyThreads`, `TestMaxArgs` and `TestPointerArgumentSurvivesStackGrowth` are the canary.
+On darwin the runtime already behaves as a C program's host: it is always linked against libSystem and starts every thread with `pthread_create`, so thread-local state of C code is valid on every thread and no hook is needed (the Linux section's F1-F14 and F18-F26 do not apply). What this package relies on instead is below. Sources are the Go distribution's own `src/runtime` and `src/syscall`, read for this contract only; releases checked: the four named at the top (for 1.27, the rows that name it). `TestCall`, `TestManyThreads`, `TestMaxArgs` and `TestPointerArgumentSurvivesStackGrowth` are the canary.
 
 | # | Fact | Source (file: function) | Releases | Matches |
 |---|---|---|---|---|
@@ -72,3 +72,15 @@ Calls go through `syscall.SyscallN`. Sources: `src/internal/runtime/syscall/wind
 |---|---|---|---|
 | W1 | On amd64 the call loads each of the first four argument slots into both the integer and the floating-point register, so a float32's bits in its slot reach the callee. | `asm_windows_amd64.s` | Yes: `CallF` appends the floats to the arguments |
 | W2 | On arm64 it loads no floating-point register. | `asm_windows_arm64.s` | Yes: with floats, `CallF` calls the trampoline in `tramp_arm64.s` through `SyscallN`, the frame on the heap. Not yet run on an arm64 Windows machine; the trampoline itself is what Linux arm64 uses |
+
+## What ran where
+
+This package's tests, each on go1.24.13, go1.25.8, go1.26.8 and go1.27.5:
+
+| Platform | How | Not covered |
+|---|---|---|
+| linux/amd64 | without cgo, with `-d=checkptr`; with cgo and `-race` | |
+| linux/arm64 | without cgo, with `-d=checkptr`, under QEMU user-mode emulation with a glibc 2.36 sysroot | real arm64 hardware; `-race`; the identity change reached every thread of the program under QEMU, but not QEMU's own, as with runtime/cgo |
+| darwin/arm64 | without cgo, with `-d=checkptr`; with cgo and `-race` | |
+| windows/amd64 | without cgo, with `-d=checkptr` | `-race` |
+| windows/arm64 | cross-compiled and vetted only | everything at run time |
