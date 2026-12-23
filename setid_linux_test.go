@@ -113,12 +113,17 @@ func TestSetIDsReachEveryThread(t *testing.T) {
 		changeIdentity(t)
 		return
 	}
+	// Skip where the system cannot start this binary by itself (run under an
+	// emulator). Ask it directly: unshare hands a file that the kernel refuses
+	// to the shell, which would run it as a script.
+	if err := exec.Command(os.Args[0], "-test.run=^$").Run(); err != nil {
+		t.Skipf("cannot run a child here: %v", err)
+	}
 	args := []string{os.Args[0]}
 	if os.Geteuid() != 0 {
 		args = []string{"unshare", "--user", "--map-root-user", "--map-auto", os.Args[0]}
 	}
-	// Skip where there is no user namespace with a range of IDs, or where the
-	// system cannot start this binary by itself (run under an emulator).
+	// Skip where there is no user namespace with a range of IDs.
 	if out, err := exec.Command(args[0], append(args[1:len(args):len(args)], "-test.run=^$")...).CombinedOutput(); err != nil {
 		t.Skipf("cannot run a child here: %v %.200s", err, out)
 	}
