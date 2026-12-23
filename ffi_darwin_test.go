@@ -59,3 +59,12 @@ func TestCallSKeepsResultMemory(t *testing.T) {
 		t.Fatalf("pid %d, result memory %v", pid, res)
 	}
 }
+
+// Both halves of a returned pair of doubles arrive: __sincos_stret returns the
+// sine and cosine in d0 and d1.
+func TestCallDReturnsBothDoubles(t *testing.T) {
+	sincos := mustSym(t, openC(t), "__sincos_stret")
+	if _, sin, cos := CallD(sincos, nil, []float64{0}); sin != 0 || cos != 1 {
+		t.Fatalf("sincos(0) = %v, %v", sin, cos)
+	}
+}
