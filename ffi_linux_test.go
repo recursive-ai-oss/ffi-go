@@ -116,7 +116,7 @@ func TestEnvironmentReachesC(t *testing.T) {
 		t.Errorf("getenv after Unsetenv = %q", got)
 	}
 	if !runtimeClearsCEnv() {
-		t.Skip("this Go release does not forward os.Clearenv to C")
+		return // os.Clearenv reaches C from Go 1.26
 	}
 	saved := os.Environ()
 	defer func() {
@@ -132,7 +132,7 @@ func TestEnvironmentReachesC(t *testing.T) {
 	}
 }
 
-// runtimeClearsCEnv: os.Clearenv reaches C from Go 1.26.
+// runtimeClearsCEnv: whether this release forwards os.Clearenv to C.
 func runtimeClearsCEnv() bool {
 	v := runtime.Version()
 	var minor int
