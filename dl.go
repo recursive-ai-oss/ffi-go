@@ -14,7 +14,8 @@ const Available = true
 // Open loads a shared library and returns its handle. It tries the names in
 // order and returns the first that loads, or the loader's error for the last.
 // A name with a slash in it is a path; the platform loader searches for any
-// other. The library is loaded with all symbols bound and kept local to it
+// other. On macOS give a full path: for a bare name the loader may look in the
+// current directory, where anyone who can write there plants a library. The library is loaded with all symbols bound and kept local to it
 // (dlopen with RTLD_NOW and RTLD_LOCAL), and stays loaded until the process
 // ends.
 func Open(names ...string) (uintptr, error) {

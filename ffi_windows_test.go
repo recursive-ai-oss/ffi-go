@@ -55,3 +55,34 @@ func TestFloatArg(t *testing.T) {
 		t.Fatalf("GdipGetPenWidth = %d, width %v", uint32(r), *width)
 	}
 }
+
+// A library that lies where Windows would look by default, beside the program or
+// in the current directory, is not loaded by its bare name.
+func TestOpenBareNameIsSystem32Only(t *testing.T) {
+	dll, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "version.dll"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "ffi_planted_test.dll"
+	current := t.TempDir()
+	beside := filepath.Join(filepath.Dir(exe), name)
+	for _, path := range []string{beside, filepath.Join(current, name)} {
+		if err := os.WriteFile(path, dll, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { os.Remove(beside) }) // fails while loaded, and the directory is temporary
+	t.Chdir(current)
+	for _, refused := range []string{name, `.\` + name, "./" + name} {
+		if _, err := Open(refused); err == nil {
+			t.Errorf("Open(%q) loaded a planted library", refused)
+		}
+	}
+	if _, err := Open(beside); err != nil {
+		t.Errorf("full path: %v", err)
+	}
+}
