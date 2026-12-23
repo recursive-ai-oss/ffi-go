@@ -46,9 +46,8 @@ func TestDoubleArgAndResult(t *testing.T) {
 	}
 }
 
-// A structure larger than 16 bytes comes back through the address in x8 (AAPCS64 6.9 rule B.4); the Metal backend's own
-// tests read one back from a message send. Here the trampoline passes x8 to a callee that ignores it: the call must not
-// disturb the memory or crash.
+// A structure larger than 16 bytes comes back through the address in x8 (AAPCS64 6.9 rule B.4). The callee here
+// ignores x8: the call must not disturb the memory or crash.
 func TestCallSKeepsResultMemory(t *testing.T) {
 	lib := openC(t)
 	getpid := mustSym(t, lib, "getpid")
