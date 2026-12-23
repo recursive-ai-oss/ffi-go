@@ -73,17 +73,21 @@ TEXT ffiClearenv<>(SB),NOSPLIT|NOFRAME,$0
 // are blocked while the thread is created so that it cannot take one before the
 // runtime has given it a g, and g.stack.hi carries the stack size (the runtime
 // derives the low bound from the live stack pointer when stack.lo is 0).
-// Frame: saved regs 16..40, attr 48, stack size 112, thread id 120,
-// new mask 128, old mask 256.
+// As there too, a creation refused with EAGAIN is tried again, up to 20 times
+// with a pause one millisecond longer each time.
+// Frame: saved regs 16..48, attr 48, stack size 112, thread id 120,
+// new mask 128, old mask 256, pause 384. R22 counts the tries.
 TEXT ffiThreadStart<>(SB),NOSPLIT|NOFRAME,$0
 	STP.W (R29, R30), -496(RSP)
 	MOVD RSP, R29
 	MOVD R19, 16(RSP)
 	MOVD R20, 24(RSP)
 	MOVD R21, 32(RSP)
+	MOVD R22, 40(RSP)
 	MOVD R0, R19
 	MOVD $24, R0
 	BL rffi_malloc(SB)
+	CBZ R0, nomemory
 	MOVD R0, R20
 	MOVD 0(R19), R1
 	MOVD R1, 0(R20)
@@ -114,12 +118,27 @@ fillmask:
 	MOVD 112(RSP), R1
 	MOVD 0(R20), R2
 	MOVD R1, 8(R2)
+	MOVD $0, R22
+create:
 	ADD $120, RSP, R0
 	ADD $48, RSP, R1
 	MOVD $ffiThreadEntry<>(SB), R2
 	MOVD R20, R3
 	BL rffi_pthread_create(SB)
 	MOVW R0, R21
+	CMPW $11, R21 // EAGAIN
+	BNE created
+	ADD $1, R22
+	CMP $20, R22
+	BGT created
+	MOVD $1000000, R1
+	MUL R22, R1, R1
+	STP (ZR, R1), 384(RSP) // tv_sec, tv_nsec
+	ADD $384, RSP, R0
+	MOVD $0, R1
+	BL rffi_nanosleep(SB)
+	B create
+created:
 	MOVD $2, R0
 	ADD $256, RSP, R1
 	MOVD $0, R2
@@ -129,6 +148,7 @@ fillmask:
 	MOVD 16(RSP), R19
 	MOVD 24(RSP), R20
 	MOVD 32(RSP), R21
+	MOVD 40(RSP), R22
 	LDP.P 496(RSP), (R29, R30)
 	RET
 createfailed:
@@ -138,12 +158,26 @@ createfailed:
 	BL rffi_write(SB)
 	BL rffi_abort(SB)
 	RET
+nomemory:
+	MOVD $2, R0
+	MOVD $ffiNoMemoryMsg<>(SB), R1
+	MOVD $35, R2
+	BL rffi_write(SB)
+	BL rffi_abort(SB)
+	RET
 
 DATA ffiCreateMsg<>+0(SB)/8, $"ffi: pth"
 DATA ffiCreateMsg<>+8(SB)/8, $"read_cre"
 DATA ffiCreateMsg<>+16(SB)/8, $"ate fail"
 DATA ffiCreateMsg<>+24(SB)/8, $"ed\n\x00\x00\x00\x00\x00"
 GLOBL ffiCreateMsg<>(SB), RODATA, $32
+
+DATA ffiNoMemoryMsg<>+0(SB)/8, $"\x66\x66\x69\x3a\x20\x6f\x75\x74"
+DATA ffiNoMemoryMsg<>+8(SB)/8, $"\x20\x6f\x66\x20\x6d\x65\x6d\x6f"
+DATA ffiNoMemoryMsg<>+16(SB)/8, $"\x72\x79\x20\x69\x6e\x20\x74\x68"
+DATA ffiNoMemoryMsg<>+24(SB)/8, $"\x72\x65\x61\x64\x20\x73\x74\x61"
+DATA ffiNoMemoryMsg<>+32(SB)/8, $"\x72\x74\x0a\x00\x00\x00\x00\x00"
+GLOBL ffiNoMemoryMsg<>(SB), RODATA, $40
 
 // F9: the model is runtime/cgo threadentry and crosscall1 (gcc_amd64.S, gcc_arm64.S).
 // C ABI: void *threadEntry(void *ts)

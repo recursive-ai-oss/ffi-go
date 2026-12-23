@@ -23,6 +23,7 @@ import (
 //go:cgo_import_dynamic rffi_pthread_sigmask pthread_sigmask "libpthread.so.0"
 //go:cgo_import_dynamic rffi_write write "libc.so.6"
 //go:cgo_import_dynamic rffi_abort abort "libc.so.6"
+//go:cgo_import_dynamic rffi_nanosleep nanosleep "libc.so.6"
 //go:cgo_import_dynamic rffi_clearenv clearenv "libc.so.6"
 //go:cgo_import_dynamic rffi_malloc malloc "libc.so.6"
 //go:cgo_import_dynamic rffi_free free "libc.so.6"
