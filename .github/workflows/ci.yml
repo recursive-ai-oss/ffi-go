@@ -50,6 +50,10 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           check-latest: true
+      # One test changes user and group IDs in a user namespace; Ubuntu restricts those by default.
+      - name: allow user namespaces
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: vet
         run: go vet ./...
       - name: test without cgo

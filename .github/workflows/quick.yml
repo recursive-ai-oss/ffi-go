@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: stable
+      # One test changes user and group IDs in a user namespace; Ubuntu restricts those by default.
+      - name: allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: vet
         run: go vet ./...
       - name: test without cgo
