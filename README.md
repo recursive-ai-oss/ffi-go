@@ -24,7 +24,7 @@ n := ffi.Call(strlen, uintptr(unsafe.Pointer(ffi.CString("hello"))))
 |---|---|
 | Linux amd64 and arm64 | `dlopen`; the program links glibc dynamically (no musl, no `scratch` images) |
 | macOS arm64 | `dlopen` through libSystem; adds `CallD` and `CallS` |
-| Windows amd64 and arm64 | `LoadLibrary` and `syscall`; a bare DLL name loads from System32 only; floating-point arguments on arm64 have not been run on hardware |
+| Windows amd64 and arm64 | `LoadLibraryExW` and `syscall`; a bare DLL name loads from System32 only, and neither the current directory nor `PATH` is searched; arm64 is compiled and vetted but has not been run |
 | everything else, Android and iOS included | builds; `Available` is false and `Open` returns `ErrUnsupported` |
 
 Go 1.24, 1.25, 1.26 and 1.27. The package relies on details inside the Go runtime, listed in [RUNTIME.md](RUNTIME.md), so a
