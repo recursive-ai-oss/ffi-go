@@ -58,3 +58,22 @@ func TestUnsupported(t *testing.T) {
 		}()
 	}
 }
+
+// A copy of constant size from a computed address: with Ptr inlined,
+// Go 1.25 and 1.26 fail to compile this ("disjointTypes: one of arguments is
+// not a pointer").
+func copyOut(p uintptr) (d [64]byte) {
+	copy(d[:], unsafe.Slice((*byte)(Ptr(p+8)), len(d)))
+	return d
+}
+
+func TestCopyFromPtrCompiles(t *testing.T) {
+	s := make([]byte, 72)
+	s[8], s[71] = 1, 2
+	var pin runtime.Pinner
+	pin.Pin(&s[0])
+	defer pin.Unpin()
+	if d := copyOut(uintptr(unsafe.Pointer(&s[0]))); d[0] != 1 || d[63] != 2 {
+		t.Errorf("copied %v", d)
+	}
+}

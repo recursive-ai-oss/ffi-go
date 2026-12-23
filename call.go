@@ -15,6 +15,12 @@ const maxFloats = 8
 
 // Ptr converts an address held as a uintptr to an unsafe.Pointer. The address
 // must be of memory that does not move: memory from C, or pinned Go memory.
+//
+// It is not inlined: inlined, the conversion leaves the compiler holding an
+// integer where it expects a pointer, and Go 1.25 and 1.26 fail to compile some
+// copies of constant size from it.
+//
+//go:noinline
 func Ptr(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
 
 // CString returns a NUL-terminated copy of s in Go memory, as a C string
