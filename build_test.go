@@ -40,14 +40,16 @@ func TestMobileBuildsHaveNoHooks(t *testing.T) {
 	}
 	for _, target := range []string{"android/arm64", "android/amd64", "android/arm", "ios/arm64", "ios/amd64"} {
 		goos, goarch, _ := strings.Cut(target, "/")
-		cmd := exec.Command("go", "list", "-f", "{{.GoFiles}} {{.CgoFiles}} {{.SFiles}}", ".")
-		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
-		b, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("%s: go list: %v", target, err)
-		}
-		if got, want := strings.TrimSpace(string(b)), "[call.go doc.go unsupported.go] [] []"; got != want {
-			t.Errorf("%s builds %s, want %s", target, got, want)
+		for _, cgo := range []string{"0", "1"} {
+			cmd := exec.Command("go", "list", "-f", "{{.GoFiles}} {{.CgoFiles}} {{.SFiles}}", ".")
+			cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED="+cgo)
+			b, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("%s: go list: %v", target, err)
+			}
+			if got, want := strings.TrimSpace(string(b)), "[call.go doc.go unsupported.go] [] []"; got != want {
+				t.Errorf("%s, cgo %s, builds %s, want %s", target, cgo, got, want)
+			}
 		}
 	}
 }
