@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // The calls that change the process's identity work on every thread at once.
@@ -55,6 +56,53 @@ func TestSetIDs(t *testing.T) {
 	if _, _, errno := syscall.AllThreadsSyscall(syscall.SYS_GETPID, 0, 0, 0); errno != syscall.ENOTSUP {
 		t.Errorf("AllThreadsSyscall: %v, want ENOTSUP", errno)
 	}
+}
+
+// A set*id call signals every thread of the process, also one that is just
+// starting or ending and takes the signal on the stack it is running on.
+func TestSetIDsWhileThreadsComeAndGo(t *testing.T) {
+	lib, err := Open(cLibrary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usleep := mustSym(t, lib, "usleep")
+	length := 2 * time.Second
+	if testing.Short() {
+		length = 200 * time.Millisecond
+	}
+	deadline := time.Now().Add(length)
+	uid := os.Getuid()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(2)
+		// One thread after another: each calls into C and ends with its
+		// goroutine.
+		go func() {
+			defer wg.Done()
+			for time.Now().Before(deadline) {
+				exited := make(chan struct{})
+				go func() {
+					defer close(exited)
+					runtime.LockOSThread()
+					Call(usleep, 100)
+				}()
+				<-exited
+				Call(usleep, 300)
+			}
+		}()
+		// As many callers, without a pause: the crash this guards against needs
+		// a signal within a few instructions.
+		go func() {
+			defer wg.Done()
+			for time.Now().Before(deadline) {
+				if err := syscall.Setuid(uid); err != nil {
+					t.Errorf("Setuid: %v", err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // A real change of user and group reaches every thread of the process. It runs

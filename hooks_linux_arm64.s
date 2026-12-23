@@ -208,6 +208,9 @@ TEXT ffiThreadEntry<>(SB),NOSPLIT|NOFRAME,$0
 	MOVD (R1), R1
 	BL (R1)
 	BL (R21)
+	// RSP is where it was before the calls. R29 need not be: a signal taken while
+	// Go code ran on this stack can have overwritten a saved copy of it (F28), so
+	// nothing here takes the stack pointer from it.
 	FLDPD 96(RSP), (F8, F9)
 	FLDPD 112(RSP), (F10, F11)
 	FLDPD 128(RSP), (F12, F13)
@@ -217,7 +220,6 @@ TEXT ffiThreadEntry<>(SB),NOSPLIT|NOFRAME,$0
 	LDP 48(RSP), (R23, R24)
 	LDP 64(RSP), (R25, R26)
 	LDP 80(RSP), (R27, g)
-	MOVD R29, RSP
 	LDP.P 160(RSP), (R29, R30)
 	MOVD $0, R0
 	RET
