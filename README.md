@@ -27,7 +27,7 @@ n := ffi.Call(strlen, uintptr(unsafe.Pointer(ffi.CString("hello"))))
 | Windows amd64 and arm64 | `LoadLibrary` and `syscall`; floating-point arguments on arm64 have not been run on hardware |
 | everything else, Android and iOS included | builds; `Available` is false and `Open` returns `ErrUnsupported` |
 
-Go 1.24, 1.25 and 1.26. The package relies on details inside the Go runtime, listed in [RUNTIME.md](RUNTIME.md), so a
+Go 1.24, 1.25, 1.26 and 1.27. The package relies on details inside the Go runtime, listed in [RUNTIME.md](RUNTIME.md), so a
 newer release counts as supported once it has been checked there.
 
 Because two major versions could not be linked into one program, the module stays on version 1: functions are added,

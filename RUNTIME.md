@@ -1,12 +1,12 @@
 # What this package relies on in the Go runtime
 
-**Releases checked: go1.24.13, go1.25.8, go1.26.8.** This is the one list: before a new Go release is called supported, the rows below are compared with its source and the tests run on it.
+**Releases checked: go1.24.13, go1.25.8, go1.26.8, go1.27.5.** This is the one list: before a new Go release is called supported, the rows below are compared with its source and the tests run on it. `TestReleaseIsChecked` fails on a release that is not listed.
 
 ## Linux
 
 On linux/amd64 and linux/arm64 without the cgo tool, this package makes the Go runtime behave as it does in a cgo program, so that C libraries find valid thread-local state on every thread. Everything it assumes about the runtime is listed here with the Go source that states it.
 
-Sources: the Go distribution's own `src/runtime` and `src/runtime/cgo`, read for the hook contract only. The extracts named in each row were compared between the three releases; where they differ the row says so. The tests run on all three, natively on amd64 and under user-mode emulation with an arm64 glibc on arm64.
+Sources: the Go distribution's own `src/runtime` and `src/runtime/cgo`, read for the hook contract only. The extracts named in each row were compared between the releases; where they differ the row or the notes on 1.27 below say so. The tests run on each, natively on amd64 and under user-mode emulation with an arm64 glibc on arm64.
 
 Paths are relative to `src/runtime`. "Matches" says whether our code does what the source describes.
 
@@ -42,6 +42,12 @@ Paths are relative to `src/runtime`. "Matches" says whether our code does what t
 
 Platform facts that are not runtime facts: the System V AMD64, AAPCS64 and Microsoft x64 argument rules; `SIG_SETMASK` is 2 and `PTHREAD_CREATE_DETACHED` is 1 on Linux; a glibc `sigset_t` is 128 bytes and `pthread_attr_t` at most 64; the kernel's mask is 8 bytes with bit n-1 for signal n.
 
+What Go 1.27 changed around these rows, none of which needs a change here:
+
+- F1-F7, F9, F13: runtime/cgo's C code moved: `gcc_linux_*.c` and `gcc_libinit.c` into `gcc_unix.c`, `pthread_unix.c` and `gcc_libinit_unix.c`, and the hook variables into `callbacks_unix.go`. The contract is the same. Its create failure now ends in `fatalf`, after the same `EAGAIN` retries.
+- F6: `newm1` calls `_cgo_thread_start` only if it is non-nil, and `runtime.main` checks for it (and `_cgo_setenv`, `_cgo_unsetenv`) outside Windows only.
+- F13: the channel runtime/cgo's callbacks wait on changed; the hook itself did not.
+
 ## macOS (darwin/arm64)
 
 On darwin the runtime already behaves as a C program's host: it is always linked against libSystem and starts every thread with `pthread_create`, so thread-local state of C code is valid on every thread and no hook is needed (the Linux section's F1-F14 and F18-F26 do not apply). What this package relies on instead is below. Sources are the Go distribution's own `src/runtime` and `src/syscall`, read for this contract only; releases checked: **go1.24.13, go1.25.8, go1.26.8**. `TestCall`, `TestManyThreads`, `TestMaxArgs` and `TestPointerArgumentSurvivesStackGrowth` are the canary.
@@ -50,7 +56,7 @@ On darwin the runtime already behaves as a C program's host: it is always linked
 |---|---|---|---|---|
 | D1 | The runtime starts threads itself with `pthread_create` (and `pthread_attr_*`) from libSystem, whether or not cgo is on; `runtime.iscgo` stays false and `runtime.cgocall` throws ("cgocall unavailable") on darwin without cgo. | `os_darwin.go`: `newosproc`; `cgocall.go`: `cgocall` | same | Yes: the package does not touch `iscgo`, and does not use `cgocall` |
 | D2 | Programs on darwin reach libSystem through `//go:cgo_import_dynamic name symbol "/usr/lib/libSystem.B.dylib"` directives and one-instruction assembly thunks (`JMP` / `B` to the imported symbol), whose addresses assembly hands out; the dynamic linker binds them at load. | `sys_darwin.go`, `sys_darwin_arm64.s`: `libc_*_trampoline`; `syscall/syscall_darwin.go`: `//go:cgo_import_dynamic libc_*` | same | Yes: `dlopen`, `dlsym`, `dlerror` are imported under the names `rffi_*` |
-| D3 | `syscall.syscall(fn, a1, a2, a3)` is a linkname the runtime keeps for external callers ("Do not remove or change the type signature"; 1.26 keeps `//go:linkname syscall` in package syscall over `syscalln`). It enters the system-call state (`entersyscall`), switches to the thread's system stack with `libcCall` and calls `fn(a1, a2, a3)` with the C ABI, then `exitsyscall`; results come back in `r1, r2, err`. | 1.24, 1.25: `sys_darwin.go`: `syscall_syscall` and `sys_darwin_arm64.s`: `runtime·syscall`; 1.26: `syscall/syscall_darwin.go`: `syscall`, `sys_darwin.go`: `syscall_syscalln` | all three | Yes: `ffiSyscall` runs our trampoline `ffiTramp(frame)` with the frame as `a1`; the real arguments and results travel in the frame, so the three results are ignored |
+| D3 | `syscall.syscall(fn, a1, a2, a3)` is a linkname the runtime keeps for external callers ("Do not remove or change the type signature"; 1.26 keeps `//go:linkname syscall` in package syscall over `syscalln`). It enters the system-call state (`entersyscall`), switches to the thread's system stack with `libcCall` and calls `fn(a1, a2, a3)` with the C ABI, then `exitsyscall`; results come back in `r1, r2, err`. | 1.24, 1.25: `sys_darwin.go`: `syscall_syscall` and `sys_darwin_arm64.s`: `runtime·syscall`; 1.26: `syscall/syscall_darwin.go`: `syscall`, `sys_darwin.go`: `syscall_syscalln`; 1.27: `syscall/syscall_darwin.go`: `syscall` returns its third result as `Errno`, a `uintptr`, and `syscallN_trampoline` reads `errno` after every call | 1.24-1.27 | Yes: `ffiSyscall` runs our trampoline `ffiTramp(frame)` with the frame as `a1`; the real arguments and results travel in the frame, so the three results are ignored |
 | D4 | `runtime·syscall` (1.24, 1.25) copies `a3` to the stack for variadic callees and, when the callee's 32-bit result is -1, reads `errno` through `libc_error`. | `sys_darwin_arm64.s`: `runtime·syscall` | 1.24, 1.25 (1.26: `syscallN_trampoline` does the same through `libcCallInfo`) | Harmless: `ffiTramp` takes only `x0` and a3 is 0 |
 | D5 | The system stack is 16-byte aligned at the call; the callee preserves x19-x28, and `x18` is reserved by the platform. | AAPCS64 5.2.2 and Apple's arm64 variant ("Writing ARM64 code for Apple platforms") | n/a | Yes: `ffiTramp` saves and restores x19, never touches x18 |
 | D6 | A goroutine in the system-call state cannot have its stack moved: `shrinkstack` refuses while `gp.syscallsp != 0`, growth only happens in function prologues. Frames live on the heap in a `sync.Pool` anyway, and Go pointers passed as arguments are `uintptr(unsafe.Pointer(p))` in the argument list of a `//go:uintptrescapes` function, which keeps their targets on the heap for the call. | `stack.go`: `shrinkstack`, `isShrinkStackSafe`; `cmd/compile` documentation of `//go:uintptrescapes` | same | Yes: `TestPointerArgumentSurvivesStackGrowth` |
