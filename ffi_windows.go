@@ -15,11 +15,21 @@ const Available = true
 
 // Open loads a DLL and returns its handle. It tries the names in order and
 // returns the first that loads, or the error of the last (from the loader, a
-// [syscall.Errno]). A full path loads that file. A bare name, one without a
-// directory, loads from the System32 directory only, as do its dependencies: the
-// program's directory, the current directory and PATH are not searched, so that
-// a DLL planted there cannot be picked up. A relative path is refused. The DLL
-// stays loaded until the process ends.
+// [syscall.Errno]). A name is a bare file name or a full path; a relative path
+// is refused. The DLL stays loaded until the process ends.
+//
+// A bare name loads from the System32 directory only, and so do the DLLs it
+// needs.
+//
+// A full path loads that file. The DLLs it needs are looked for, in this order,
+// in the folder that holds it, in the program's folder, in folders the program
+// added with AddDllDirectory or SetDllDirectory, and in System32. A library
+// that needs a DLL from anywhere else fails to load until its folder is added.
+//
+// Neither form searches the current directory or PATH, so that a DLL planted
+// there cannot be picked up. A DLL the process has already loaded, and one of
+// Windows' known DLLs, is used as it is. What a library loads by itself once it
+// is running follows its own rules, not these.
 func Open(names ...string) (uintptr, error) {
 	last := errors.New("ffi: no library names given")
 	for _, n := range names {
@@ -39,23 +49,31 @@ func loadLibrary(name string) (uintptr, error) {
 	if !validName(name) {
 		return 0, errors.New("ffi: invalid library name")
 	}
-	if !strings.ContainsAny(name, `\/:`) {
-		p, err := syscall.UTF16PtrFromString(name)
-		if err != nil {
-			return 0, err
+	// The LOAD_LIBRARY_SEARCH_* flags of LoadLibraryExW. The default folders
+	// are the program's, System32 and the ones the program added.
+	const (
+		searchDLLLoadDir  = 0x00000100
+		searchSystem32    = 0x00000800
+		searchDefaultDirs = 0x00001000
+	)
+	flags := uintptr(searchSystem32)
+	if strings.ContainsAny(name, `\/:`) {
+		if !filepath.IsAbs(name) {
+			return 0, errors.New("ffi: " + name + ": a library path must be absolute")
 		}
-		const searchSystem32 = 0x00000800 // LOAD_LIBRARY_SEARCH_SYSTEM32
-		h, _, err := loadLibraryExW.Call(uintptr(unsafe.Pointer(p)), 0, searchSystem32)
-		if h == 0 {
-			return 0, err
-		}
-		return h, nil
+		// LoadLibraryExW asks for backslashes.
+		name = filepath.FromSlash(name)
+		flags = searchDLLLoadDir | searchDefaultDirs
 	}
-	if !filepath.IsAbs(name) {
-		return 0, errors.New("ffi: " + name + ": a library path must be absolute")
+	p, err := syscall.UTF16PtrFromString(name)
+	if err != nil {
+		return 0, err
 	}
-	h, err := syscall.LoadLibrary(name)
-	return uintptr(h), err
+	h, _, err := loadLibraryExW.Call(uintptr(unsafe.Pointer(p)), 0, flags)
+	if h == 0 {
+		return 0, err
+	}
+	return h, nil
 }
 
 // Sym returns the address of an exported symbol of a library from [Open].
